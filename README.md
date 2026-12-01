@@ -1,4 +1,6 @@
 # MeMo-AI
+<img width="310" height="120" alt="image" src="https://github.com/user-attachments/assets/de630f86-9a76-47b7-ab80-4911b875f9e4" />
+
 
 **Memory-first orchestration for [OpenCode](https://opencode.ai).**
 
