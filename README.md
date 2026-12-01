@@ -160,8 +160,10 @@ Skills are auto-invoked by OpenCode when their description matches the task:
 
 The bundled plugin installs under `plugins/memo-ai/` and is discovered automatically. It provides:
 
-- The MeMo-AI wordmark in `home.footer` (Vesper palette).
-- A `MEMO` status badge.
+- The MeMo-AI wordmark in `home.footer`. It takes its colors from the active theme (Vesper when a
+  token is missing) and switches to a one-line mark on small terminals.
+- A `MEMO` status badge with a live Engram indicator: `●` connected, `◌` starting, red `●` failed,
+  `○` not configured.
 - A `MeMo-AI · About` palette command and `/memo-about` slash command.
 - A server-side `memo_status` tool for agents.
 - A compaction hook that asks the summary to start with an Engram handoff order, so the agent

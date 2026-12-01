@@ -167,8 +167,10 @@ la tarea: `memo-memory`, `memo-delegation`, `memo-handoff`, `memo-local-models`.
 El plugin incluido se instala en `plugins/memo-ai/` y se descubre
 automáticamente. Proporciona:
 
-- El wordmark de MeMo-AI en `home.footer` (paleta Vesper).
-- Un badge de estado `MEMO`.
+- El wordmark de MeMo-AI en `home.footer`. Toma los colores del tema activo (Vesper cuando
+  falta un token) y pasa a una marca de una línea en terminales pequeñas.
+- Un badge `MEMO` con indicador de Engram en vivo: `●` conectado, `◌` arrancando, `●` rojo con
+  error, `○` sin configurar.
 - Un comando de paleta `MeMo-AI · About` y el comando `/memo-about`.
 - Una herramienta `memo_status` del lado del servidor para los agentes.
 - Un hook de compactación que pide que el resumen empiece con una orden de handoff a Engram,
