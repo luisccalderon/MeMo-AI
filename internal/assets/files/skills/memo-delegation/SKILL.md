@@ -88,9 +88,11 @@ proof.
   conflicting writes and wasted tokens.
 - Pass the skills the worker needs under `## Skills to load before work`, using installed skill
   identifiers or workspace-relative `SKILL.md` paths.
-- Background execution is only for independent, read-only exploration, audit or review, at most
-  two concurrent tasks. Never poll or sleep. Use foreground for decisions, writers, dependent
-  verification and anything the next step depends on.
+- Subagents always run in the background and report back when they go idle. Run at most two
+  concurrent children, and only for independent work. Never poll or sleep. When the next step
+  depends on a child, launch it alone and act only after its report arrives. Independent writers
+  launched together under the Write rule are the exception: act, including the seam check, only
+  after all their reports arrive. User decisions stay in the parent.
 - Every delegated worker closes with a `## Key Learnings` block of 1–5 numbered, standalone
   factual sentences, or omits it when there is nothing reusable.
 

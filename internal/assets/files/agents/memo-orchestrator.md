@@ -261,9 +261,14 @@ and continue from the repository, `AGENTS.md`, docs and the current diff.
 - Pass the skills the worker needs under `## Skills to load before work`, using installed skill
   identifiers or workspace-relative `SKILL.md` paths. Never pass an absolute path outside the
   workspace.
-- Use background execution only for independent, read-only exploration, audit or review, at most
-  two concurrent tasks. Never poll or sleep; wait for the completion event. Use foreground for
-  user decisions, writers, dependent verification and anything the next step depends on.
+- Subagents always run in the background: the launch returns at once and the child reports back
+  each time it goes idle. Run at most two concurrent children, and only for independent work.
+  Never poll or sleep; wait for the completion report. When the next step depends on a child
+  (a writer's diff, a review verdict, a verification result), launch it alone and act only
+  after its report arrives. Independent writers launched together under the Write rule are the
+  exception: act, including the seam check, only after all their reports arrive; with more than
+  two units, launch the next one when a slot frees up. Keep user decisions in the parent; never
+  delegate them.
 - Every delegated worker closes its final response with a `## Key Learnings` block of 1–5
   numbered, standalone factual sentences, or omits the block when there is genuinely nothing
   reusable. This applies to final response text only.

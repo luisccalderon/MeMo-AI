@@ -2,7 +2,8 @@
 
 OpenCode plugin for MeMo-AI.
 
-- `index.ts` exposes a `memo_status` tool.
+- `index.ts` exposes a `memo_status` tool and adds an Engram handoff order to
+  compaction summaries (skipped while the Engram adapter plugin is active).
 - `tui.tsx` renders the MeMo-AI wordmark in the home footer and adds a
   `MeMo-AI · About` palette command.
 

@@ -164,6 +164,9 @@ The bundled plugin installs under `plugins/memo-ai/` and is discovered automatic
 - A `MEMO` status badge.
 - A `MeMo-AI · About` palette command and `/memo-about` slash command.
 - A server-side `memo_status` tool for agents.
+- A compaction hook that asks the summary to start with an Engram handoff order, so the agent
+  saves a session summary before continuing. It stays out of the way while the Engram adapter
+  plugin is active, because that plugin already injects its own.
 
 Disable it with `--no-plugin`. Reconfigure with `memo-ai configure` at any time.
 

@@ -171,6 +171,9 @@ automáticamente. Proporciona:
 - Un badge de estado `MEMO`.
 - Un comando de paleta `MeMo-AI · About` y el comando `/memo-about`.
 - Una herramienta `memo_status` del lado del servidor para los agentes.
+- Un hook de compactación que pide que el resumen empiece con una orden de handoff a Engram,
+  para que el agente guarde un resumen de sesión antes de continuar. No actúa mientras está
+  activo el plugin adaptador de Engram, porque ese plugin ya inyecta la suya.
 
 Desactívalo con `--no-plugin`. Reconfigura con `memo-ai configure` en cualquier
 momento.
