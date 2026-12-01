@@ -189,6 +189,10 @@ func destination(paths pi.Paths, rel string, opts Options) (string, bool) {
 	case strings.HasPrefix(rel, "skills/"):
 		sub := strings.TrimPrefix(rel, "skills/")
 		return filepath.Join(paths.SkillsDir, filepath.FromSlash(sub)), true
+	case strings.HasPrefix(rel, "themes/"):
+		// Pi loads themes from the agent directory and hot-reloads the active
+		// one. The file is additive: the `theme` setting stays untouched.
+		return filepath.Join(paths.ThemesDir, path.Base(rel)), true
 	case strings.HasPrefix(rel, "extensions/memo-ai/"):
 		if !opts.InstallExtension {
 			return "", false

@@ -128,6 +128,7 @@ is honored the same way Pi honors it.
 | `APPEND_SYSTEM.md` | The MeMo orchestrator, appended to Pi's system prompt | Only the block between `memo-ai:begin` / `memo-ai:end` markers |
 | `skills/memo-*/SKILL.md` | Memory, inline execution, handoff and local-model procedures | Whole file |
 | `prompts/memo*.md` | The `/memo*` slash commands (Pi prompt templates) | Whole file |
+| `themes/memo-contrast.json` | Pi theme with neutral tool panels and higher output contrast | Whole file |
 | `extensions/memo-ai/index.ts` | Status badge, `memo_status` tool, `/memo-about`, compaction reminder | Whole file |
 | `mcp.json` | Engram as a stdio MCP server | Only `mcpServers.engram` |
 | `settings.json` | Default model, only when you pass `--model` or pick one in the wizard | Only `defaultProvider` and `defaultModel` |

@@ -128,6 +128,51 @@ func TestPromptTemplatesAreNotWrittenToCommands(t *testing.T) {
 	}
 }
 
+func TestThemeAssetIsInstalled(t *testing.T) {
+	paths := testPaths(t)
+	res, err := Run(paths, options())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(paths.ConfigDir, "themes", "memo-contrast.json")
+	raw, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatalf("theme not installed at %s: %v", dest, err)
+	}
+	if !strings.Contains(string(raw), "\"name\": \"memo-contrast\"") {
+		t.Error("installed theme does not declare its name")
+	}
+	recorded := false
+	for _, record := range res.State.Files {
+		if record.Path == dest && record.Kind == "theme" {
+			recorded = true
+		}
+	}
+	if !recorded {
+		t.Errorf("theme not recorded with kind theme: %v", res.State.Files)
+	}
+}
+
+func TestThemeDoesNotOverrideTheThemeSetting(t *testing.T) {
+	paths := testPaths(t)
+	if err := os.MkdirAll(paths.ConfigDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(paths.SettingsFile, []byte(`{"theme":"light/dark"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Run(paths, options()); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := config.Load(paths.SettingsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := config.GetString(doc.Data, "theme"); got != "light/dark" {
+		t.Errorf("user theme choice overwritten: %q", got)
+	}
+}
+
 func TestModelIsWrittenToSettingsPreservingTheRest(t *testing.T) {
 	paths := testPaths(t)
 	if err := os.MkdirAll(paths.ConfigDir, 0o755); err != nil {

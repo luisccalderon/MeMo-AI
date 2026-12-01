@@ -25,8 +25,11 @@ type Paths struct {
 	// PromptFile is APPEND_SYSTEM.md, where the orchestrator block lives.
 	PromptFile string
 	// PromptsDir holds Pi prompt templates, which Pi exposes as slash commands.
-	PromptsDir    string
-	SkillsDir     string
+	PromptsDir string
+	SkillsDir  string
+	// ThemesDir holds Pi theme JSON files. Pi hot-reloads the active theme from
+	// this directory.
+	ThemesDir     string
 	ExtensionsDir string
 	ExtensionDir  string
 	MemoDir       string
@@ -59,6 +62,7 @@ func At(configDir string) Paths {
 		PromptFile:    filepath.Join(configDir, "APPEND_SYSTEM.md"),
 		PromptsDir:    filepath.Join(configDir, "prompts"),
 		SkillsDir:     filepath.Join(configDir, "skills"),
+		ThemesDir:     filepath.Join(configDir, "themes"),
 		ExtensionsDir: filepath.Join(configDir, "extensions"),
 		ExtensionDir:  filepath.Join(configDir, "extensions", "memo-ai"),
 		MemoDir:       filepath.Join(configDir, "memo-ai"),
