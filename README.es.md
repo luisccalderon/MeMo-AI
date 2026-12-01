@@ -171,6 +171,9 @@ automáticamente. Proporciona:
   falta un token) y pasa a una marca de una línea en terminales pequeñas.
 - Un badge `MEMO` con indicador de Engram en vivo: `●` conectado, `◌` arrancando, `●` rojo con
   error, `○` sin configurar.
+- Un bloque en la barra lateral de la sesión con el proyecto Engram activo y sus últimas
+  memorias, el coste (con la parte de los subagentes), el uso de contexto y, al final,
+  los subagentes de la sesión y su estado.
 - Un comando de paleta `MeMo-AI · About` y el comando `/memo-about`.
 - Una herramienta `memo_status` del lado del servidor para los agentes.
 - Un hook de compactación que pide que el resumen empiece con una orden de handoff a Engram,

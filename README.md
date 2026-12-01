@@ -164,6 +164,8 @@ The bundled plugin installs under `plugins/memo-ai/` and is discovered automatic
   token is missing) and switches to a one-line mark on small terminals.
 - A `MEMO` status badge with a live Engram indicator: `●` connected, `◌` starting, red `●` failed,
   `○` not configured.
+- A session sidebar block with the active Engram project and its latest memories, the session cost
+  (with the subagent share), the context fill and, last, the session's subagents and their state.
 - A `MeMo-AI · About` palette command and `/memo-about` slash command.
 - A server-side `memo_status` tool for agents.
 - A compaction hook that asks the summary to start with an Engram handoff order, so the agent
