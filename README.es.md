@@ -193,6 +193,7 @@ automáticamente. Proporciona:
 - Un bloque en la barra lateral de la sesión con el proyecto Engram activo y sus últimas
   memorias, el coste (con la parte de los subagentes), el uso de contexto y, al final,
   los subagentes de la sesión y su estado.
+  Inicia el daemon HTTP local de Engram si hace falta; `MEMO_ENGRAM_AUTOSTART=0` lo desactiva.
 - Un comando de paleta `MeMo-AI · About` y el comando `/memo-about`.
 - Un panel de Uso a pantalla completa (actividad, modelos, herramientas y proyectos)
   mediante `MeMo-AI · Usage` o `/memo-usage`. El historial local no incluye cuotas del plan.

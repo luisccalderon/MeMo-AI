@@ -11,6 +11,7 @@
     "index.ts",
     "tui.tsx",
     "usage.ts",
+    "engram.ts",
     "README.md"
   ],
   "dependencies": {

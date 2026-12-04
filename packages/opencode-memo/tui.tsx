@@ -2,6 +2,7 @@
 import { Plugin, usePlugin } from "@opencode/plugin/tui"
 import { useTerminalDimensions } from "@opentui/solid"
 import { createSignal, onCleanup } from "solid-js"
+import { autostartPlan } from "./engram"
 import { totalTokens, longestStreak, peakDay, rangeFor, heatmap, heatRamp, monthLabels, projectLabel, fitRow, cachedShare, topVariant, modelLabel, duration, shareBar } from "./usage"
 import type { Tokens, Activity, Model, RangeKey } from "./usage"
 
@@ -136,7 +137,9 @@ const SUBAGENT_ROWS = 5
 const LINE = 30
 
 type Observation = { id?: number; type?: string; title?: string }
-type MemoryView = { project: string; items: Observation[]; reachable: boolean }
+type MemoryView = { project: string; items: Observation[]; reachable: boolean; starting?: boolean }
+let daemonAttempted = false
+let daemonStart: Promise<void> | undefined
 
 /** Shortens text to the sidebar width with an ellipsis. */
 function clip(text: string, width: number): string {
@@ -227,7 +230,7 @@ function contextFill(messages: MessageLike[], models: ModelLike[]) {
 }
 
 /** Reads the active Engram project and its latest observations over HTTP. */
-async function loadMemory(directory: string): Promise<MemoryView> {
+async function readMemory(directory: string): Promise<MemoryView> {
   const get = async (path: string) => {
     const response = await fetch(`${ENGRAM_URL}${path}`, { signal: AbortSignal.timeout(1500) })
     if (!response.ok) throw new Error(String(response.status))
@@ -244,6 +247,59 @@ async function loadMemory(directory: string): Promise<MemoryView> {
   } catch {
     return { project: "", items: [], reachable: false }
   }
+}
+
+async function startEngram(binary: string, args: string[]) {
+  const bun = (globalThis as {
+    Bun?: { spawn?: (cmd: string[], options: { stdout: "ignore"; stderr: "ignore"; stdin: "ignore" }) => { exited: Promise<number> } }
+  }).Bun
+  if (!bun?.spawn) return
+  try {
+    const child = bun.spawn([binary, ...args], { stdout: "ignore", stderr: "ignore", stdin: "ignore" })
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      await Promise.race([child.exited, new Promise<void>((resolve) => { timer = setTimeout(resolve, 5000) })])
+    } finally {
+      if (timer) clearTimeout(timer)
+    }
+    // rc=1 can simply mean another TUI already started the daemon.
+    for (let attempt = 0; attempt < 6; attempt++) {
+      try {
+        const response = await fetch(`${ENGRAM_URL}/health`, { signal: AbortSignal.timeout(300) })
+        if (response.ok) return
+      } catch {
+        // The detached HTTP listener can take a moment to become available.
+      }
+      if (attempt < 5) await new Promise<void>((resolve) => setTimeout(resolve, 200))
+    }
+  } catch {
+    // Missing binaries and spawn failures must not interrupt the sidebar.
+  }
+}
+
+async function loadMemory(
+  directory: string,
+  mcpCommand: () => Promise<string[] | undefined>,
+  onStarting: () => void,
+): Promise<MemoryView> {
+  const first = await readMemory(directory)
+  if (first.reachable) return first
+  if (!daemonAttempted) {
+    const plan = autostartPlan(ENGRAM_URL, runtime?.env ?? {}, await mcpCommand().catch(() => undefined))
+    if (!plan) return first
+    // Another load may have reached this point while the MCP cache synced.
+    if (!daemonAttempted) {
+      daemonAttempted = true
+      onStarting()
+      daemonStart = startEngram(plan.binary, plan.args).finally(() => { daemonStart = undefined })
+    } else if (daemonStart) {
+      onStarting()
+    }
+  } else if (daemonStart) {
+    onStarting()
+  }
+  if (daemonStart) await daemonStart
+  return readMemory(directory)
 }
 
 /**
@@ -269,7 +325,7 @@ export default Plugin.define({
         setEngram("off")
       }
     }
-    void refresh()
+    const initialRefresh = refresh()
     const stopStatus = context.data.on("mcp.status.changed", () => void refresh())
 
     const disposeLogo = context.ui.slot({
@@ -321,7 +377,20 @@ export default Plugin.define({
     // Project memory refreshes on mount, when a session goes idle (a turn may
     // have saved something) and every minute.
     const [memory, setMemory] = createSignal<MemoryView>({ project: "", items: [], reachable: true })
-    const reloadMemory = async () => setMemory(await loadMemory(location().directory ?? runtime?.cwd?.() ?? "."))
+    const mcpCommand = async () => {
+      await initialRefresh
+      const servers = context.data.location.mcp.server.list(location()) as unknown as {
+        name?: string; config?: { command?: unknown }; command?: unknown
+      }[]
+      const server = servers?.find((entry) => (entry.name ?? "").toLowerCase().includes("engram"))
+      const command = server?.config?.command ?? server?.command
+      return Array.isArray(command) && command.every((part) => typeof part === "string") ? command as string[] : undefined
+    }
+    const reloadMemory = async () => setMemory(await loadMemory(
+      location().directory ?? runtime?.cwd?.() ?? ".",
+      mcpCommand,
+      () => setMemory({ project: "", items: [], reachable: false, starting: true }),
+    ))
     void reloadMemory()
     const memoryTimer = setInterval(() => void reloadMemory(), 60_000)
     const stopIdle = context.data.on("session.status", (event) => {
@@ -369,7 +438,9 @@ export default Plugin.define({
           </box>
 
           <text fg={c().muted as never}>{"Memory"}</text>
-          {!memory().reachable ? (
+          {memory().starting ? (
+            <text fg={c().muted as never}>{"  Starting Engram…"}</text>
+          ) : !memory().reachable ? (
             <text fg={c().error as never}>{"  Engram unreachable"}</text>
           ) : memory().items.length === 0 ? (
             <text fg={c().muted as never}>{memory().project ? "  Nothing saved yet" : "  No project resolved"}</text>

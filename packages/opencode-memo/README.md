@@ -10,6 +10,8 @@ OpenCode plugin for MeMo-AI.
   `MeMo-AI · About` palette command. `MeMo-AI · Usage` (or `/memo-usage`)
   opens a full-screen local-history dashboard with activity, models, tools and
   projects. Plan quotas are not available from local history.
+  The sidebar starts the local Engram HTTP daemon if needed; set
+  `MEMO_ENGRAM_AUTOSTART=0` to disable this.
 
 The plugin is installed automatically by `memo-ai install` under
 `~/.config/opencode/plugins/memo-ai/`.

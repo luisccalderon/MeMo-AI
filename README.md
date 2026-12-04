@@ -188,6 +188,7 @@ The bundled plugin installs under `plugins/memo-ai/` and is discovered automatic
   `○` not configured.
 - A session sidebar block with the active Engram project and its latest memories, the session cost
   (with the subagent share), the context fill and, last, the session's subagents and their state.
+  It starts the local Engram HTTP daemon when needed; set `MEMO_ENGRAM_AUTOSTART=0` to opt out.
 - A `MeMo-AI · About` palette command and `/memo-about` slash command.
 - A full-screen local-history Usage dashboard (activity, models, tools and projects) via
   `MeMo-AI · Usage` or `/memo-usage`. Plan quotas are not available from local history.
