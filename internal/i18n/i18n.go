@@ -43,6 +43,7 @@ var messages = map[string]map[string]string{
 		"common.ok":          "OK",
 		"common.skip":        "Omitir",
 		"common.manual":      "Escribir manualmente",
+		"model.alias":        "alias · siempre la versión más reciente",
 
 		"help.usage":             "Uso: memo-ai [comando] [flags]",
 		"help.intro":             "Configura un stack de orquestación con memoria persistente para OpenCode.",
@@ -187,6 +188,7 @@ var messages = map[string]map[string]string{
 		"common.ok":          "OK",
 		"common.skip":        "Skip",
 		"common.manual":      "Enter manually",
+		"model.alias":        "alias · always the latest version",
 
 		"help.usage":             "Usage: memo-ai [command] [flags]",
 		"help.intro":             "Configure a memory-first orchestration stack for OpenCode.",

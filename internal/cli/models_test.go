@@ -47,6 +47,34 @@ func TestPickModelProviderThenModel(t *testing.T) {
 	}
 }
 
+func TestIsModelAlias(t *testing.T) {
+	models := []string{"claude-agent/opus", "claude-agent/claude-opus-5", "claude-agent/sonnet"}
+	if !isModelAlias("claude-agent/opus", models) {
+		t.Fatal("opus should be recognized beside its versioned sibling")
+	}
+	if isModelAlias("claude-agent/claude-opus-5", models) {
+		t.Fatal("versioned ID is not an alias")
+	}
+	if isModelAlias("openrouter/auto", []string{"openrouter/auto", "openrouter/gpt-5"}) {
+		t.Fatal("unrelated digitless ID is not an alias")
+	}
+	if isModelAlias("claude-agent/opus", []string{"other/claude-opus-5"}) {
+		t.Fatal("a versioned model from another provider is not a sibling")
+	}
+}
+
+func TestPickModelLabelsAlias(t *testing.T) {
+	cat := newCatalog(nil, []string{"claude-agent/opus", "claude-agent/claude-opus-5"})
+	ui := scriptedUI("1", "1")
+	got, err := pickModel(ui, cat, "Primary model", "", "", "en")
+	if err != nil || got != "claude-agent/opus" {
+		t.Fatalf("got %q, err = %v", got, err)
+	}
+	if output := ui.Out.(*bytes.Buffer).String(); !strings.Contains(output, "alias · always the latest version") {
+		t.Fatalf("alias description missing from model menu: %s", output)
+	}
+}
+
 func TestPickModelBackAndInherit(t *testing.T) {
 	// openai -> back (option 2) -> inherit (option 5).
 	ui := scriptedUI("3", "2", "5")

@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test"
 import { readFileSync } from "node:fs"
-import { totalTokens, longestStreak, peakDay, rangeFor, heatmap, monthLabels, projectLabel, fitRow, cachedShare, topVariant, modelLabel, duration, shareBar } from "./usage"
+import { totalTokens, longestStreak, peakDay, rangeFor, heatmap, monthLabels, projectLabel, fitRow, cachedShare, topVariant, modelLabel, duration, shareBar, mixColor, heatRamp } from "./usage"
 
 test("totalTokens includes all five categories", () => {
   expect(totalTokens({ input: 1, output: 2, reasoning: 3, cache: { read: 4, write: 5 } })).toBe(15)
@@ -28,6 +28,26 @@ test("heatmap leaves future cells blank even when activity includes future steps
   const grid = heatmap([{ date: "2026-12-05", steps: 20 }], "2026-12-04", 2)
   expect(grid.rows[6][1]).toBe(-1)
   expect(grid.rows[0][1]).toBe(0)
+})
+test("mixColor blends hex colors and clamps interpolation", () => {
+  expect(mixColor("#000000", "#ffffff", 0.5)).toBe("#808080")
+  expect(mixColor("#000000", "#ffffff", 2)).toBe("#ffffff")
+})
+test("mixColor accepts OpenTUI RGBA normalized channels and byte channels", () => {
+  expect(mixColor({ r: 0, g: 0, b: 0, a: 1 }, { r: 1, g: 0.5, b: 0 }, 1)).toBe("#ff8000")
+  expect(mixColor({ r: 0, g: 0, b: 0 }, { r: 255, g: 128, b: 0 }, 1)).toBe("#ff8000")
+})
+test("mixColor returns the original destination on invalid input", () => {
+  const destination = { r: 0.25, g: 0.5, b: 1 }
+  expect(mixColor("not a color", destination, 0.5)).toBe(destination)
+  expect(mixColor("#123456", "also invalid", 0.5)).toBe("also invalid")
+})
+test("heatRamp has five levels with empty and accent endpoints", () => {
+  const ramp = heatRamp("#000000", "#ffffff")
+  expect(ramp).toHaveLength(5)
+  expect(ramp[0]).toBe("#000000")
+  expect(ramp[1]).toBe("#4d4d4d")
+  expect(ramp[4]).toBe("#ffffff")
 })
 test("month labels use three letters and do not overlap", () => {
   expect(monthLabels([{ column: 0, label: "Jan" }, { column: 1, label: "Feb" }, { column: 3, label: "Mar" }], 5)).toBe("Jan   Mar ")

@@ -7,6 +7,7 @@ import (
 	"os/signal"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/luisccalderon/MeMo-AI/internal/detect"
 	"github.com/luisccalderon/MeMo-AI/internal/i18n"
@@ -47,6 +48,23 @@ func newCatalog(local []detect.LocalModel, providerRefs []string) catalog {
 	}
 	sort.Strings(c.providers)
 	return c
+}
+
+// isModelAlias recognizes a digitless ref only when this provider also offers
+// a versioned model containing that model name.
+func isModelAlias(ref string, providerModels []string) bool {
+	provider, model, ok := strings.Cut(ref, "/")
+	if !ok || provider == "" || model == "" || strings.IndexFunc(model, unicode.IsDigit) >= 0 {
+		return false
+	}
+	for _, other := range providerModels {
+		otherProvider, otherModel, valid := strings.Cut(other, "/")
+		if valid && other != ref && otherProvider == provider &&
+			strings.Contains(otherModel, model) && strings.IndexFunc(otherModel, unicode.IsDigit) >= 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // ensureAccounts shows the providers registered in OpenCode and lets the
@@ -148,7 +166,11 @@ func pickModel(ui *term.UI, cat catalog, prompt, current, inheritDesc, lang stri
 		modelOptions := make([]term.Option, 0, len(models)+1)
 		modelDefault := 0
 		for i, ref := range models {
-			modelOptions = append(modelOptions, term.Option{Label: ref, Description: cat.detail[ref]})
+			detail := cat.detail[ref]
+			if detail == "" && isModelAlias(ref, models) {
+				detail = i18n.T(lang, "model.alias")
+			}
+			modelOptions = append(modelOptions, term.Option{Label: ref, Description: detail})
 			if ref == current {
 				modelDefault = i
 			}

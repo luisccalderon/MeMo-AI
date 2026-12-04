@@ -2,7 +2,7 @@
 import { Plugin, usePlugin } from "@opencode/plugin/tui"
 import { useTerminalDimensions } from "@opentui/solid"
 import { createSignal, onCleanup } from "solid-js"
-import { totalTokens, longestStreak, peakDay, rangeFor, heatmap, monthLabels, projectLabel, fitRow, cachedShare, topVariant, modelLabel, duration, shareBar } from "./usage"
+import { totalTokens, longestStreak, peakDay, rangeFor, heatmap, heatRamp, monthLabels, projectLabel, fitRow, cachedShare, topVariant, modelLabel, duration, shareBar } from "./usage"
 import type { Tokens, Activity, Model, RangeKey } from "./usage"
 
 // Vesper palette: the MeMo identity, used only when the active theme does not
@@ -527,6 +527,7 @@ export default Plugin.define({
         const s = stats()!
         const activity = s.activity ?? []
         const grid = heatmap(activity, today(), Math.min(53, Math.max(1, Math.floor((width() - 6) / 2))))
+        const ramp = heatRamp(c().rule, c().cursor)
         const peak = peakDay(activity)
         const top = [...(s.models ?? [])].sort((a, b) => (b.steps ?? 0) - (a.steps ?? 0))[0]
         const variant = topVariant(s.models ?? [])
@@ -545,10 +546,14 @@ export default Plugin.define({
               <text fg={c().muted as never}>{"   " + monthLabels(grid.months, grid.rows[0].length)}</text>
               {grid.rows.map((row, index) => (
                 <box flexDirection="row"><text fg={c().muted as never}>{["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"][index] + " "}</text>
-                  {row.map((level) => <text fg={(level < 0 ? c().muted : [c().muted, c().rule, c().middle, c().accent, c().cursor][level]) as never}>{level < 0 ? "  " : "■ "}</text>)}
+                  {row.map((level) => <text fg={(level < 0 ? c().muted : ramp[level]) as never}>{level < 0 ? "  " : "■ "}</text>)}
                 </box>
               ))}
-              <text fg={c().muted as never}>{"Less ■■■■■ More"}</text>
+              <box flexDirection="row">
+                <text fg={c().muted as never}>{"Less "}</text>
+                {ramp.map((color) => <text fg={color as never}>{"■ "}</text>)}
+                <text fg={c().muted as never}>{"More"}</text>
+              </box>
             </box>
             <box paddingTop={1} flexDirection="column">
               {heading("Insights")}

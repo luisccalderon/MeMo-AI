@@ -60,6 +60,34 @@ export function heatmap(activity: Activity[], today: string, weeks: number) {
   return { rows, months }
 }
 
+/** Convert a theme token to byte RGB, preserving OpenTUI's normalized channel scale. */
+function rgb(color: unknown): [number, number, number] | undefined {
+  if (typeof color === "string") {
+    if (!/^#[\da-f]{6}$/i.test(color)) return undefined
+    return [1, 3, 5].map((index) => parseInt(color.slice(index, index + 2), 16)) as [number, number, number]
+  }
+  if (!color || typeof color !== "object") return undefined
+  const { r, g, b } = color as Record<string, unknown>
+  if (![r, g, b].every((value) => typeof value === "number" && Number.isFinite(value))) return undefined
+  const values = [r, g, b] as number[]
+  const scale = values.some((value) => value > 1) ? 1 : 255
+  return values.map((value) => Math.max(0, Math.min(255, value * scale))) as [number, number, number]
+}
+
+export function mixColor<T>(from: unknown, to: T, t: number): string | T {
+  const start = rgb(from)
+  const end = rgb(to)
+  if (!start || !end) return to
+  const fraction = Math.max(0, Math.min(1, t))
+  return "#" + start.map((channel, index) =>
+    Math.round(channel + (end[index] - channel) * fraction).toString(16).padStart(2, "0"),
+  ).join("")
+}
+
+export function heatRamp<T>(empty: T, accent: unknown): (string | T)[] {
+  return [empty, ...[0.3, 0.55, 0.8, 1].map((fraction) => mixColor(empty, accent, fraction))]
+}
+
 /** Two terminal columns per week; do not start a month inside the preceding label. */
 export function monthLabels(months: { column: number; label: string }[], weeks: number) {
   const chars = Array(Math.max(0, weeks * 2)).fill(" ")
