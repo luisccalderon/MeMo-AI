@@ -1,7 +1,9 @@
 /** @jsxImportSource @opentui/solid */
 import { Plugin, usePlugin } from "@opencode/plugin/tui"
 import { useTerminalDimensions } from "@opentui/solid"
-import { createSignal } from "solid-js"
+import { createSignal, onCleanup } from "solid-js"
+import { totalTokens, longestStreak, peakDay, rangeFor, heatmap, monthLabels, projectLabel, fitRow, cachedShare, topVariant, modelLabel, duration, shareBar } from "./usage"
+import type { Tokens, Activity, Model, RangeKey } from "./usage"
 
 // Vesper palette: the MeMo identity, used only when the active theme does not
 // resolve a token.
@@ -251,7 +253,7 @@ async function loadMemory(directory: string): Promise<MemoryView> {
  * one-line version for small terminals. The footer badge shows whether the
  * Engram memory server is connected. The session sidebar shows project
  * memory, the session's subagents, cost and context fill. The palette command
- * only shows a short orientation toast.
+ * also opens a local-history Usage view; About shows an orientation toast.
  */
 export default Plugin.define({
   id: "memo-ai.tui",
@@ -422,10 +424,212 @@ export default Plugin.define({
       render: ({ sessionID }) => <Sidebar sessionID={sessionID} />,
     })
 
+    type Stats = {
+      range?: { from: number; to: number }
+      sessions?: number; prompts?: number; steps?: number; subagents?: number; activeDays?: number; streak?: number; cost?: number
+      tokens?: Tokens; activity?: Activity[]; models?: Model[]
+      tools?: { totals?: { calls?: number; succeeded?: number; failed?: number; unfinished?: number }; usage?: { name: string; calls?: number; succeeded?: number; failed?: number; durationP50?: number }[] }
+    }
+    type ProjectRow = { id: string; name?: string; canonical?: string; stats?: Stats }
+    const statsClient = (context.client as unknown as {
+      experimental?: { session?: { stats?: (options: Record<string, unknown>) => Promise<unknown> } }
+    }).experimental?.session?.stats
+    const fetchStats = async (key: RangeKey, tools: "none" | "detail", project?: string): Promise<Stats> => {
+      if (!statsClient) throw new Error("Usage stats are unavailable in this OpenCode version")
+      const range = rangeFor(key)
+      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+      const response = await statsClient({ from: range.from?.toString(), to: range.to?.toString(), project, timezone, tools })
+      const result = response as { data?: { data?: Stats } | Stats }
+      return (result?.data && "data" in result.data ? result.data.data : result?.data ?? response) as Stats
+    }
+    let previousRoute: ReturnType<typeof context.ui.router.current> | undefined
+    const Usage = () => {
+      const ctx = usePlugin()
+      const size = useTerminalDimensions()
+      const c = () => palette(ctx.theme)
+      const width = () => Math.max(28, Math.min(100, size().width - 4))
+      const [tab, setTab] = createSignal(0)
+      const [range, setRange] = createSignal<RangeKey>("12m")
+      const [stats, setStats] = createSignal<Stats>()
+      const [error, setError] = createSignal("")
+      const [loading, setLoading] = createSignal(false)
+      const [projects, setProjects] = createSignal<ProjectRow[]>([])
+      const [projectState, setProjectState] = createSignal<"idle" | "loading" | "ready" | "error">("idle")
+      let request = 0
+      let projectRequest = 0
+      const load = async () => {
+        const seq = ++request
+        setLoading(true)
+        setError("")
+        try {
+          const data = await fetchStats(range(), "detail")
+          if (seq === request) setStats(data)
+        } catch (cause) {
+          if (seq === request) setError(cause instanceof Error ? cause.message : String(cause))
+        } finally {
+          if (seq === request) setLoading(false)
+        }
+      }
+      const loadProjects = async (force = false) => {
+        if (!force && projectState() !== "idle") return
+        const seq = ++projectRequest
+        setProjectState("loading")
+        try {
+          await ctx.data.project.sync()
+          const entries = (ctx.data.project.list() ?? []) as ProjectRow[]
+          const rows = await Promise.all(entries.slice(0, 12).map(async (entry) => ({
+            ...entry, stats: await fetchStats(range(), "none", entry.id),
+          })))
+          if (seq === projectRequest) { setProjects(rows); setProjectState("ready") }
+        } catch (cause) {
+          if (seq === projectRequest) { setError(cause instanceof Error ? cause.message : String(cause)); setProjectState("error") }
+        }
+      }
+      const choose = (index: number) => {
+        setTab(index)
+        if (index === 3) void loadProjects()
+      }
+      const nextRange = () => {
+        const keys: RangeKey[] = ["7d", "30d", "12m", "all"]
+        setRange(keys[(keys.indexOf(range()) + 1) % keys.length])
+        setStats(undefined)
+        ++projectRequest
+        setProjects([])
+        setProjectState("idle")
+        void load()
+        if (tab() === 3) void loadProjects()
+      }
+      const back = () => {
+        const route = previousRoute
+        if (route && route.type !== "plugin") ctx.ui.router.navigate(route)
+        else if (route?.type === "plugin" && route.name !== "memo-ai.usage") ctx.ui.router.navigate(route)
+        else ctx.ui.router.navigate({ type: "home" })
+      }
+      const disposeKeys = ctx.keymap.layer(() => ({
+        commands: [
+          { bind: "escape", run: back },
+          { bind: "tab", run: () => choose((tab() + 1) % 4) },
+          ...[0, 1, 2, 3].map((index) => ({ bind: String(index + 1), run: () => choose(index) })),
+          { bind: "d", run: nextRange },
+          { bind: "r", run: () => { void load(); if (tab() === 3) void loadProjects(true) } },
+        ],
+      }))
+      onCleanup(() => { ++request; ++projectRequest; if (typeof disposeKeys === "function") disposeKeys() })
+      void load()
+      const line = (label: string, value: string) => (
+        <box flexDirection="row"><text fg={c().muted as never}>{label.padEnd(19)}</text><text fg={c().top as never}>{value}</text></box>
+      )
+      const heading = (name: string) => <text fg={c().accent as never}>{name}</text>
+      const percent = (n: number) => `${Math.round(n * 100)}%`
+      const days = (count: number) => `${count} ${count === 1 ? "day" : "days"}`
+      const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())
+      const overview = () => {
+        const s = stats()!
+        const activity = s.activity ?? []
+        const grid = heatmap(activity, today(), Math.min(53, Math.max(1, Math.floor((width() - 6) / 2))))
+        const peak = peakDay(activity)
+        const top = [...(s.models ?? [])].sort((a, b) => (b.steps ?? 0) - (a.steps ?? 0))[0]
+        const variant = topVariant(s.models ?? [])
+        const totals = s.tools?.totals
+        return (
+          <box flexDirection="column">
+            {heading("Summary")}
+            {line("Tokens", compact(totalTokens(s.tokens)))}
+            {line("Sessions", String(s.sessions ?? 0))}
+            {line("Prompts", String(s.prompts ?? 0))}
+            {line("Peak day", peak ? `${peak.date} · ${peak.steps ?? 0} steps` : "—")}
+            {line("Current streak", days(s.streak ?? 0))}
+            {line("Longest streak", days(longestStreak(activity)))}
+            <box paddingTop={1} flexDirection="column">
+              {heading("Activity")}
+              <text fg={c().muted as never}>{"   " + monthLabels(grid.months, grid.rows[0].length)}</text>
+              {grid.rows.map((row, index) => (
+                <box flexDirection="row"><text fg={c().muted as never}>{["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"][index] + " "}</text>
+                  {row.map((level) => <text fg={(level < 0 ? c().muted : [c().muted, c().rule, c().middle, c().accent, c().cursor][level]) as never}>{level < 0 ? "  " : "■ "}</text>)}
+                </box>
+              ))}
+              <text fg={c().muted as never}>{"Less ■■■■■ More"}</text>
+            </box>
+            <box paddingTop={1} flexDirection="column">
+              {heading("Insights")}
+              {line("Steps / subagents", `${s.steps ?? 0} / ${s.subagents ?? 0}`)}
+              {line("Active days", String(s.activeDays ?? 0))}
+              {line("Cached input", percent(cachedShare(s.tokens)))}
+              {line("Most used model", top ? clip(modelLabel(top.model), width() - 20) : "—")}
+              {line("Reasoning variant", variant ? `${variant.variant} · ${percent(variant.share)}` : "—")}
+              {line("Tool success", totals?.calls ? percent((totals.succeeded ?? 0) / totals.calls) : "—")}
+              {line("Cost", money(s.cost ?? 0))}
+            </box>
+            <text fg={c().muted as never}>{"Plan quotas are not available: OpenCode only sees local history."}</text>
+          </box>
+        )
+      }
+      const modelsView = () => {
+        const rows = [...(stats()?.models ?? [])].sort((a, b) => totalTokens(b.tokens) - totalTokens(a.tokens))
+        const max = totalTokens(rows[0]?.tokens)
+        const sum = rows.reduce((n, item) => n + totalTokens(item.tokens), 0)
+        return <box flexDirection="column">{heading("Models · by tokens")}
+          {rows.length === 0 ? <text fg={c().muted as never}>{"No models recorded"}</text> : rows.map((item) => (
+            <box flexDirection="row">
+              <text fg={c().top as never}>{clip(modelLabel(item.model), Math.max(12, width() - 54)).padEnd(Math.max(12, width() - 54))}</text>
+              <text fg={c().muted as never}>{` ${String(item.steps ?? 0).padStart(5)}  ${compact(totalTokens(item.tokens)).padStart(7)}  `}</text>
+              <text fg={c().accent as never}>{shareBar(totalTokens(item.tokens), max, width() > 75 ? 20 : 6)}</text>
+              <text fg={c().muted as never}>{` ${percent(sum ? totalTokens(item.tokens) / sum : 0)}  ${money(item.cost ?? 0)}`}</text>
+            </box>
+          ))}</box>
+      }
+      const toolsView = () => {
+        const tools = stats()?.tools
+        return <box flexDirection="column">{heading("Tools · by calls")}
+          {[...(tools?.usage ?? [])].sort((a, b) => (b.calls ?? 0) - (a.calls ?? 0)).map((item) => (
+            <text fg={c().top as never}>{fitRow(item.name, ` ${String(item.calls ?? 0).padStart(5)} calls  ${percent(item.calls ? (item.succeeded ?? 0) / item.calls : 0).padStart(4)} success  ${item.failed ?? 0} failed  ${duration(item.durationP50 ?? NaN)} p50`, width())}</text>
+          ))}
+          {line("Totals", `${tools?.totals?.calls ?? 0} calls · ${tools?.totals?.succeeded ?? 0} succeeded · ${tools?.totals?.failed ?? 0} failed · ${tools?.totals?.unfinished ?? 0} unfinished`)}
+        </box>
+      }
+      const projectsView = () => <box flexDirection="column">{heading("Projects · by tokens")}
+        {projectState() === "loading" ? <text fg={c().muted as never}>{"Loading…"}</text> : null}
+        {projectState() === "ready" && !projects().some((entry) => (entry.stats?.steps ?? 0) > 0) ? <text fg={c().muted as never}>{"No projects recorded"}</text> : null}
+        {[...projects()].filter((entry) => (entry.stats?.steps ?? 0) > 0).sort((a, b) => totalTokens(b.stats?.tokens) - totalTokens(a.stats?.tokens)).map((entry) => (
+          <text fg={c().top as never}>{fitRow(projectLabel(entry), ` ${String(entry.stats?.sessions ?? 0).padStart(5)} sessions  ${String(entry.stats?.steps ?? 0).padStart(5)} steps  ${compact(totalTokens(entry.stats?.tokens)).padStart(7)} tokens`, width())}</text>
+        ))}
+      </box>
+      return <box flexDirection="column" alignItems="center" width="100%">
+        <box flexDirection="column" width={width()} paddingTop={1}>
+          <text fg={c().accent as never}>{clip(`MeMo Usage · ${rangeFor(range()).label}`, width())}</text>
+          <box flexDirection="row" paddingTop={1}>
+            {["Overview", "Models", "Tools", "Projects"].map((name, index) => (
+              <text fg={(tab() === index ? c().accent : c().muted) as never}>{width() >= 44 ? `${index + 1} ${name}  ` : clip(`${index + 1} ${name}`, Math.max(1, Math.floor(width() / 4) - 1)).padEnd(Math.floor(width() / 4))}</text>
+            ))}
+          </box>
+          <text fg={c().rule as never}>{"─".repeat(width())}</text>
+          {error() ? <text fg={c().error as never}>{clip(error(), width())}</text> : null}
+          {loading() && !stats() ? <text fg={c().muted as never}>{"Loading…"}</text> : null}
+          {stats() && !error() ? [overview, modelsView, toolsView, projectsView][tab()]() : null}
+          <box paddingTop={1} flexDirection="column">
+            <text fg={c().muted as never}>{"Statistics as of " + new Date().toLocaleDateString()}</text>
+            <text fg={c().muted as never}>{"esc back · tab/1-4 view · d range · r refresh"}</text>
+          </box>
+        </box>
+      </box>
+    }
+    const disposeUsage = context.ui.router.register({ name: "memo-ai.usage", render: () => <Usage /> })
+
     context.keymap.layer(() => ({
       mode: "global",
       priority: 10,
       commands: [
+        {
+          id: "memo-ai.usage",
+          title: "MeMo-AI · Usage",
+          group: "MeMo-AI",
+          palette: true,
+          slash: { name: "memo-usage" },
+          run: () => {
+            previousRoute = context.ui.router.current()
+            context.ui.router.navigate({ type: "plugin", name: "memo-ai.usage" })
+          },
+        },
         {
           id: "memo-ai.about",
           title: "MeMo-AI · About",
@@ -455,6 +659,7 @@ export default Plugin.define({
       if (typeof disposeLogo === "function") disposeLogo()
       if (typeof disposeBadge === "function") disposeBadge()
       if (typeof disposeSidebar === "function") disposeSidebar()
+      if (typeof disposeUsage === "function") disposeUsage()
     }
   },
 })

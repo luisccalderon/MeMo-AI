@@ -112,7 +112,7 @@ Everything lives under the global OpenCode config directory
 | `agents/memo-*.md` | Orchestrator plus explorer, writer, reviewer and curator subagents |
 | `skills/memo-*/SKILL.md` | Memory, delegation, handoff and local-model procedures |
 | `commands/memo*.md` | `/memo`, `/memo-recall`, `/memo-remember`, `/memo-handoff`, `/memo-review`, `/memo-agents` |
-| `plugins/memo-ai/` | TUI wordmark, `MEMO` badge, `MeMo-AI · About` command and `memo_status` tool |
+| `plugins/memo-ai/` | TUI wordmark, `MEMO` badge, `MeMo-AI · About` and `MeMo-AI · Usage` commands, and `memo_status` tool |
 | `memo-ai/state.json` | Manifest of installed files and their SHA-256 hashes |
 | `memo-ai/backups/` | Configuration and file snapshots created before writes |
 
@@ -189,6 +189,8 @@ The bundled plugin installs under `plugins/memo-ai/` and is discovered automatic
 - A session sidebar block with the active Engram project and its latest memories, the session cost
   (with the subagent share), the context fill and, last, the session's subagents and their state.
 - A `MeMo-AI · About` palette command and `/memo-about` slash command.
+- A full-screen local-history Usage dashboard (activity, models, tools and projects) via
+  `MeMo-AI · Usage` or `/memo-usage`. Plan quotas are not available from local history.
 - A server-side `memo_status` tool for agents.
 - A compaction hook that asks the summary to start with an Engram handoff order, so the agent
   saves a session summary before continuing. It stays out of the way while the Engram adapter

@@ -112,7 +112,7 @@ Todo vive bajo el directorio global de configuración de OpenCode
 | `agents/memo-*.md` | Orquestador más subagentes explorer, writer, reviewer y curator |
 | `skills/memo-*/SKILL.md` | Procedimientos de memoria, delegación, handoff y modelos locales |
 | `commands/memo*.md` | `/memo`, `/memo-recall`, `/memo-remember`, `/memo-handoff`, `/memo-review`, `/memo-agents` |
-| `plugins/memo-ai/` | Wordmark TUI, badge `MEMO`, comando `MeMo-AI · About` y herramienta `memo_status` |
+| `plugins/memo-ai/` | Wordmark TUI, badge `MEMO`, comandos `MeMo-AI · About` y `MeMo-AI · Usage`, y herramienta `memo_status` |
 | `memo-ai/state.json` | Manifiesto de archivos instalados y sus hashes SHA-256 |
 | `memo-ai/backups/` | Copias de configuración y archivos creadas antes de escribir |
 
@@ -194,6 +194,8 @@ automáticamente. Proporciona:
   memorias, el coste (con la parte de los subagentes), el uso de contexto y, al final,
   los subagentes de la sesión y su estado.
 - Un comando de paleta `MeMo-AI · About` y el comando `/memo-about`.
+- Un panel de Uso a pantalla completa (actividad, modelos, herramientas y proyectos)
+  mediante `MeMo-AI · Usage` o `/memo-usage`. El historial local no incluye cuotas del plan.
 - Una herramienta `memo_status` del lado del servidor para los agentes.
 - Un hook de compactación que pide que el resumen empiece con una orden de handoff a Engram,
   para que el agente guarde un resumen de sesión antes de continuar. No actúa mientras está
