@@ -50,10 +50,33 @@ func runWizard(paths opencode.Paths, env detect.Environment, st *state.State, op
 	currentAgent := config.GetString(doc.Data, "default_agent")
 	currentModel := config.GetString(doc.Data, "model")
 
+	// Provider accounts come first: models can only be chosen from the
+	// providers registered in OpenCode.
+	var cat catalog
+	if interactive {
+		refs, proceed := ensureAccounts(ui, env, lang, func() []string {
+			return detect.ProviderModels(backgroundContext(), env.OpenCodePath)
+		}, runAuthLogin)
+		if !proceed {
+			return 0
+		}
+		cat = newCatalog(env.Models, refs)
+	}
+
 	// Primary agent.
 	agentID := opts.agent
 	if agentID == "" {
 		agentID = chooseAgent(ui, paths, st, currentAgent, interactive, lang)
+	}
+
+	// Subagents, so the role split is known before choosing models.
+	subagents := resolveSubagents(ui, st, opts, interactive, lang)
+	if interactive && (agentID == "memo-orchestrator" || len(subagents) > 0) {
+		if install.OrchestratorEditLocked(subagents) {
+			ui.Muted("%s", i18n.T(lang, "wizard.edit_locked"))
+		} else {
+			ui.Muted("%s", i18n.T(lang, "wizard.edit_open"))
+		}
 	}
 
 	// Primary model.
@@ -62,21 +85,26 @@ func runWizard(paths opencode.Paths, env detect.Environment, st *state.State, op
 		model = ""
 	}
 	if model == "" {
-		model = chooseModel(ui, env, st, currentModel, interactive, lang)
+		model = chooseModel(ui, cat, st, currentModel, interactive, lang)
 	}
 	if model != "" && !strings.Contains(model, "/") {
 		ui.Warn("El modelo debe tener el formato provider/model. / Model must be provider/model.")
-		model = chooseModel(ui, env, st, currentModel, interactive, lang)
+		model = chooseModel(ui, cat, st, currentModel, interactive, lang)
 	}
 
-	// Subagents.
-	subagents := resolveSubagents(ui, st, opts, interactive, lang)
+	// Subagent models: one for all (flag or prompt) or one per subagent.
 	subagentModel := opts.subagentModel
 	if subagentModel == "-" || strings.EqualFold(subagentModel, "inherit") {
 		subagentModel = ""
 	}
-	if len(subagents) > 0 && subagentModel == "" && interactive {
-		subagentModel = chooseSubagentModel(ui, env, model, lang)
+	var subagentModels map[string]string
+	switch {
+	case len(subagents) == 0 || opts.subagentModel != "":
+	case interactive:
+		subagentModel, subagentModels = chooseSubagentModels(ui, cat, st, model, subagents, lang)
+	default:
+		// Re-running non-interactively keeps the per-subagent choices.
+		subagentModels = st.SubagentModels
 	}
 
 	// Engram.
@@ -110,7 +138,7 @@ func runWizard(paths opencode.Paths, env detect.Environment, st *state.State, op
 
 	// Summary.
 	if interactive {
-		printSummary(ui, lang, agentID, model, subagents, subagentModel, engramPath, enableEngram, installPlugin)
+		printSummary(ui, lang, agentID, model, subagents, subagentModel, subagentModels, engramPath, enableEngram, installPlugin)
 		ok, err := ui.Confirm(i18n.T(lang, "wizard.confirm"), true)
 		if err != nil || !ok {
 			ui.Muted(i18n.T(lang, "wizard.cancelled"))
@@ -120,15 +148,16 @@ func runWizard(paths opencode.Paths, env detect.Environment, st *state.State, op
 
 	ui.Title(i18n.T(lang, "wizard.installing"))
 	result, err := install.Run(paths, install.Options{
-		Lang:          lang,
-		PrimaryAgent:  agentID,
-		PrimaryModel:  model,
-		SubagentModel: subagentModel,
-		Subagents:     subagents,
-		EnableEngram:  enableEngram && engramPath != "",
-		EngramPath:    engramPath,
-		InstallPlugin: installPlugin,
-		DryRun:        opts.dryRun,
+		Lang:           lang,
+		PrimaryAgent:   agentID,
+		PrimaryModel:   model,
+		SubagentModel:  subagentModel,
+		SubagentModels: subagentModels,
+		Subagents:      subagents,
+		EnableEngram:   enableEngram && engramPath != "",
+		EngramPath:     engramPath,
+		InstallPlugin:  installPlugin,
+		DryRun:         opts.dryRun,
 	})
 	if err != nil {
 		ui.Error(err.Error())
@@ -265,58 +294,6 @@ func chooseAgent(ui *term.UI, paths opencode.Paths, st *state.State, current str
 	return ordered[idx].ID
 }
 
-func chooseModel(ui *term.UI, env detect.Environment, st *state.State, current string, interactive bool, lang string) string {
-	local := uniqueModels(env.Models)
-	if !interactive {
-		if st.PrimaryModel != "" {
-			return st.PrimaryModel
-		}
-		return current
-	}
-
-	var options []term.Option
-	defaultIdx := 0
-	for _, model := range local {
-		options = append(options, term.Option{Label: model.Ref(), Description: model.Detail})
-		if model.Ref() == st.PrimaryModel || model.Ref() == current {
-			defaultIdx = len(options) - 1
-		}
-	}
-	if current != "" {
-		options = append(options, term.Option{Label: current, Description: i18n.T(lang, "common.current")})
-		if st.PrimaryModel == "" {
-			defaultIdx = len(options) - 1
-		}
-	}
-	manualIdx := len(options)
-	options = append(options, term.Option{Label: i18n.T(lang, "common.manual"), Description: i18n.T(lang, "wizard.model_hint")})
-	inheritIdx := len(options)
-	options = append(options, term.Option{Label: i18n.T(lang, "common.inherit"), Description: "No root model override"})
-	if len(local) == 0 && current == "" {
-		defaultIdx = manualIdx
-	}
-
-	ui.Muted("%s", i18n.T(lang, "wizard.model_hint"))
-	idx, err := ui.Select(i18n.T(lang, "wizard.primary_model"), options, defaultIdx)
-	if err != nil {
-		return current
-	}
-	switch idx {
-	case manualIdx:
-		return promptModel(ui, current, lang)
-	case inheritIdx:
-		return ""
-	default:
-		if idx >= 0 && idx < len(local) {
-			return local[idx].Ref()
-		}
-		if idx >= 0 && idx < len(options) {
-			return options[idx].Label
-		}
-		return current
-	}
-}
-
 func promptModel(ui *term.UI, current, lang string) string {
 	for {
 		value, err := ui.Input(i18n.T(lang, "wizard.model_manual"), current)
@@ -389,35 +366,13 @@ func resolveSubagents(ui *term.UI, st *state.State, opts globals, interactive bo
 	return out
 }
 
-func chooseSubagentModel(ui *term.UI, env detect.Environment, primaryModel, lang string) string {
-	var options []term.Option
-	options = append(options, term.Option{Label: i18n.T(lang, "common.inherit"), Description: "Use the primary agent model"})
-	values := []string{""}
-	if primaryModel != "" {
-		options = append(options, term.Option{Label: primaryModel, Description: "Same as the primary agent"})
-		values = append(values, primaryModel)
-	}
-	for _, model := range uniqueModels(env.Models) {
-		if model.Ref() == primaryModel {
-			continue
-		}
-		options = append(options, term.Option{Label: model.Ref(), Description: model.Detail})
-		values = append(values, model.Ref())
-	}
-	idx, err := ui.Select(i18n.T(lang, "wizard.subagent_model"), options, 0)
-	if err != nil || idx < 0 || idx >= len(values) {
-		return ""
-	}
-	return values[idx]
-}
-
 func confirmInstallEngram(ui *term.UI, lang string) bool {
 	ui.Muted("%s", i18n.T(lang, "wizard.engram_missing"))
 	ok, _ := ui.Confirm(i18n.T(lang, "wizard.engram_install"), true)
 	return ok
 }
 
-func printSummary(ui *term.UI, lang, agent, model string, subagents []string, subagentModel, engramPath string, enableEngram, plugin bool) {
+func printSummary(ui *term.UI, lang, agent, model string, subagents []string, subagentModel string, subagentModels map[string]string, engramPath string, enableEngram, plugin bool) {
 	ui.Title(i18n.T(lang, "wizard.confirm"))
 	ui.Info("Primary agent: %s", agent)
 	if model == "" {
@@ -428,10 +383,20 @@ func printSummary(ui *term.UI, lang, agent, model string, subagents []string, su
 	if len(subagents) == 0 {
 		ui.Info("Subagents: %s", i18n.T(lang, "common.none"))
 	} else {
-		ui.Info("Subagents: %s", strings.Join(subagents, ", "))
+		ui.Info("Subagents:")
+		for _, name := range subagents {
+			sm := subagentModels[name]
+			if sm == "" {
+				sm = subagentModel
+			}
+			if sm == "" {
+				sm = i18n.T(lang, "common.inherit")
+			}
+			ui.Info("  %-14s %s", name, sm)
+		}
 	}
-	if subagentModel != "" {
-		ui.Info("Subagent model: %s", subagentModel)
+	if agent == "memo-orchestrator" || len(subagents) > 0 {
+		ui.Info("Orchestrator edits files: %v", !install.OrchestratorEditLocked(subagents))
 	}
 	if enableEngram && engramPath != "" {
 		ui.Info("Engram: %s", engramPath)

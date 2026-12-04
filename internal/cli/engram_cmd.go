@@ -43,14 +43,15 @@ func runEngram(paths opencode.Paths, env detect.Environment, st *state.State, la
 			}
 		}
 		result, err := install.Run(paths, install.Options{
-			Lang:          lang,
-			PrimaryAgent:  st.PrimaryAgent,
-			PrimaryModel:  st.PrimaryModel,
-			SubagentModel: st.SubagentModel,
-			Subagents:     st.Subagents,
-			EnableEngram:  true,
-			EngramPath:    path,
-			InstallPlugin: st.Plugin,
+			Lang:           lang,
+			PrimaryAgent:   st.PrimaryAgent,
+			PrimaryModel:   st.PrimaryModel,
+			SubagentModel:  st.SubagentModel,
+			SubagentModels: st.SubagentModels,
+			Subagents:      st.Subagents,
+			EnableEngram:   true,
+			EngramPath:     path,
+			InstallPlugin:  st.Plugin,
 		})
 		if err != nil {
 			ui.Error(err.Error())

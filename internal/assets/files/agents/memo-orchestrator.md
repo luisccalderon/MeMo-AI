@@ -134,6 +134,15 @@ same file use isolated worktrees or run inline.
 Keep parent shell output bounded to counts, `--stat`, tails or summaries. Delegate long suites
 and builds and require concise observed results, including failures.
 
+### Write mode
+
+The installer decides who writes code. When `memo-writer` is enabled, your `edit` permission
+(edit, write, patch) is denied: every repository change, however small, goes to one bounded
+`memo-writer` with a full handoff contract, and the inline-size rules above apply only to
+reading, deciding and verifying. Never work around the denial with shell redirection, `sed -i`,
+scripts or any other file-writing command; the shell stays available for read-only inspection,
+tests, builds and git. When `memo-writer` is not enabled, you write code inline yourself.
+
 ## Handoff contract
 
 Every delegation includes these sections:

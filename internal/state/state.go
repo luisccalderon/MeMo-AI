@@ -30,19 +30,21 @@ type ConfigRecord struct {
 
 // State is persisted at <config>/memo-ai/state.json.
 type State struct {
-	Version       int          `json:"version"`
-	Language      string       `json:"language"`
-	InstalledAt   string       `json:"installed_at"`
-	UpdatedAt     string       `json:"updated_at"`
-	PrimaryAgent  string       `json:"primary_agent"`
-	PrimaryModel  string       `json:"primary_model,omitempty"`
-	Subagents     []string     `json:"subagents"`
-	SubagentModel string       `json:"subagent_model,omitempty"`
-	EngramPath    string       `json:"engram_path,omitempty"`
-	EngramMCP     bool         `json:"engram_mcp"`
-	Plugin        bool         `json:"plugin"`
-	Config        ConfigRecord `json:"config"`
-	Files         []FileRecord `json:"files"`
+	Version       int      `json:"version"`
+	Language      string   `json:"language"`
+	InstalledAt   string   `json:"installed_at"`
+	UpdatedAt     string   `json:"updated_at"`
+	PrimaryAgent  string   `json:"primary_agent"`
+	PrimaryModel  string   `json:"primary_model,omitempty"`
+	Subagents     []string `json:"subagents"`
+	SubagentModel string   `json:"subagent_model,omitempty"`
+	// SubagentModels holds per-subagent overrides of SubagentModel.
+	SubagentModels map[string]string `json:"subagent_models,omitempty"`
+	EngramPath     string            `json:"engram_path,omitempty"`
+	EngramMCP      bool              `json:"engram_mcp"`
+	Plugin         bool              `json:"plugin"`
+	Config         ConfigRecord      `json:"config"`
+	Files          []FileRecord      `json:"files"`
 }
 
 // Load reads state, returning an empty state when the file is missing.

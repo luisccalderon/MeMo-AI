@@ -105,3 +105,10 @@ should read directly or return the missing information to the parent.
 
 If the user disabled subagents, the orchestrator does everything inline. Do not attempt to call
 a subagent and do not claim a delegation happened.
+
+## When memo-writer is enabled
+
+The installer denies the orchestrator's `edit` permission whenever `memo-writer` is enabled.
+Every repository change then routes to `memo-writer`, even one under the inline size rules;
+those rules keep governing reads, decisions and verification. Never bypass the denial through
+shell commands that write files.

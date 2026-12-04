@@ -67,6 +67,26 @@ memo-ai doctor          # verify the installation
 memo-ai agents          # list agents, models and current configuration
 ```
 
+### The interactive wizard
+
+Menus use the arrow keys (`↑`/`↓` or `j`/`k`) and `Enter`. In multi-select lists, `Space`
+toggles an item and `a` toggles all. `Ctrl+C` quits without writing anything. When stdin is not
+a terminal, the wizard falls back to numbered prompts.
+
+1. **Provider accounts.** Register every account you want to use in OpenCode first
+   (`opencode auth login`, for example Anthropic and OpenAI). The wizard lists the providers that
+   `opencode models` reports and can run `opencode auth login` for you before you continue.
+2. **Primary agent and subagents.** Choose the primary agent, whether to enable subagents, and
+   which ones.
+3. **Models.** Pick a provider and then one of its models for the orchestrator. For subagents,
+   choose to inherit the primary model, use one model for all, or pick one model per subagent
+   (for example Claude orchestrates while OpenAI explores and writes).
+
+**Who writes code.** When `memo-writer` is enabled, the installer denies `memo-orchestrator`
+the `edit` permission (`edit`, `write`, `patch`), so every code change is delegated to
+`memo-writer`. The orchestrator keeps the shell for tests, builds and git. Without
+`memo-writer`, the orchestrator writes code itself.
+
 Non-interactive examples:
 
 ```sh

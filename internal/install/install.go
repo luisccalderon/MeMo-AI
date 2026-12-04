@@ -26,11 +26,13 @@ type Options struct {
 	PrimaryAgent  string
 	PrimaryModel  string
 	SubagentModel string
-	Subagents     []string
-	EnableEngram  bool
-	EngramPath    string
-	InstallPlugin bool
-	DryRun        bool
+	// SubagentModels overrides SubagentModel for individual subagents.
+	SubagentModels map[string]string
+	Subagents      []string
+	EnableEngram   bool
+	EngramPath     string
+	InstallPlugin  bool
+	DryRun         bool
 }
 
 // Result reports what an installation changed.
@@ -142,6 +144,16 @@ func Run(paths opencode.Paths, opts Options) (Result, error) {
 	st.PrimaryAgent = opts.PrimaryAgent
 	st.PrimaryModel = opts.PrimaryModel
 	st.SubagentModel = opts.SubagentModel
+	st.SubagentModels = nil
+	for name, model := range opts.SubagentModels {
+		if model == "" {
+			continue
+		}
+		if st.SubagentModels == nil {
+			st.SubagentModels = map[string]string{}
+		}
+		st.SubagentModels[name] = model
+	}
 	st.Subagents = append([]string(nil), opts.Subagents...)
 	st.EngramPath = opts.EngramPath
 	st.EngramMCP = opts.EnableEngram && opts.EngramPath != ""
@@ -246,26 +258,36 @@ func applyConfig(doc *config.Document, opts Options, res *Result) {
 	agents := config.EnsureMap(doc.Data, "agents")
 	permissions := mergeSubagentPermissions(agents[opts.PrimaryAgent], opts.Subagents)
 
+	// With memo-writer available the orchestrator delegates every file change;
+	// without it the orchestrator is the only agent able to write code.
+	orchestratorPermissions := withEditLock(permissions, OrchestratorEditLocked(opts.Subagents))
+
 	primary := config.EnsureMap(agents, opts.PrimaryAgent)
 	if opts.PrimaryModel != "" {
 		primary["model"] = opts.PrimaryModel
 	}
-	primary["permissions"] = permissions
+	if opts.PrimaryAgent == "memo-orchestrator" {
+		primary["permissions"] = orchestratorPermissions
+	} else {
+		primary["permissions"] = permissions
 
-	// Keep memo-orchestrator ready even when the user selects another primary
-	// agent, so switching later does not require a reconfigure.
-	if opts.PrimaryAgent != "memo-orchestrator" {
+		// Keep memo-orchestrator ready even when the user selects another
+		// primary agent, so switching later does not require a reconfigure.
 		orchestrator := config.EnsureMap(agents, "memo-orchestrator")
 		if opts.PrimaryModel != "" {
 			orchestrator["model"] = opts.PrimaryModel
 		}
-		orchestrator["permissions"] = permissions
+		orchestrator["permissions"] = orchestratorPermissions
 	}
 
 	for _, name := range opts.Subagents {
 		sub := config.EnsureMap(agents, name)
-		if opts.SubagentModel != "" {
-			sub["model"] = opts.SubagentModel
+		model := opts.SubagentModels[name]
+		if model == "" {
+			model = opts.SubagentModel
+		}
+		if model != "" {
+			sub["model"] = model
 		}
 	}
 
@@ -335,6 +357,38 @@ func mergeSubagentPermissions(existing any, enabled []string) []any {
 		})
 	}
 	return append(kept, rules...)
+}
+
+// OrchestratorEditLocked reports whether memo-orchestrator loses the edit
+// permission: true exactly when memo-writer is among the enabled subagents.
+func OrchestratorEditLocked(subagents []string) bool {
+	for _, name := range subagents {
+		if name == "memo-writer" {
+			return true
+		}
+	}
+	return false
+}
+
+// withEditLock returns a copy of rules without the managed `edit * deny`
+// rule, re-appending it last (so it wins) when lock is true.
+func withEditLock(rules []any, lock bool) []any {
+	out := make([]any, 0, len(rules)+1)
+	for _, rule := range rules {
+		if isEditLockRule(rule) {
+			continue
+		}
+		out = append(out, rule)
+	}
+	if lock {
+		out = append(out, map[string]any{"action": "edit", "resource": "*", "effect": "deny"})
+	}
+	return out
+}
+
+func isEditLockRule(rule any) bool {
+	m, ok := rule.(map[string]any)
+	return ok && m["action"] == "edit" && m["resource"] == "*" && m["effect"] == "deny"
 }
 
 func removePluginFiles(st *state.State, res *Result) {

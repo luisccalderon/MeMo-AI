@@ -3,11 +3,14 @@ package term
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"strconv"
 	"strings"
+
+	xterm "golang.org/x/term"
 
 	"github.com/luisccalderon/MeMo-AI/internal/banner"
 	"github.com/luisccalderon/MeMo-AI/internal/i18n"
@@ -21,20 +24,49 @@ type Option struct {
 }
 
 // UI writes prompts to Out and reads answers from In.
+//
+// When Interactive is true, Select, MultiSelect and Confirm render
+// arrow-key menus in raw mode; otherwise they fall back to numbered,
+// line-based prompts that also work with piped input.
 type UI struct {
-	In       *bufio.Reader
-	Out      io.Writer
-	Lang     string
-	Colorize bool
+	In          *bufio.Reader
+	Out         io.Writer
+	Lang        string
+	Colorize    bool
+	Interactive bool
+	// Abort runs when the user presses Ctrl+C inside a menu. New sets it
+	// to exit with status 130; nil returns ErrInterrupted to the caller.
+	Abort func()
+
+	raw     func() (func(), error)
+	width   func() int
+	keyHook func(key) key
 }
 
 // New returns a UI bound to stdin/stdout.
 func New(lang string) *UI {
+	stdin, stdout := int(os.Stdin.Fd()), int(os.Stdout.Fd())
 	return &UI{
-		In:       bufio.NewReader(os.Stdin),
-		Out:      os.Stdout,
-		Lang:     i18n.Normalize(lang),
-		Colorize: colorEnabled(os.Stdout),
+		In:          bufio.NewReader(os.Stdin),
+		Out:         os.Stdout,
+		Lang:        i18n.Normalize(lang),
+		Colorize:    colorEnabled(os.Stdout),
+		Interactive: xterm.IsTerminal(stdin) && xterm.IsTerminal(stdout) && os.Getenv("TERM") != "dumb" && enableVT(os.Stdout),
+		Abort:       func() { os.Exit(130) },
+		raw: func() (func(), error) {
+			prev, err := xterm.MakeRaw(stdin)
+			if err != nil {
+				return nil, err
+			}
+			return func() { _ = xterm.Restore(stdin, prev) }, nil
+		},
+		width: func() int {
+			// Leave one spare column so a full-width line never wraps.
+			if w, _, err := xterm.GetSize(stdout); err == nil && w > 20 {
+				return w - 1
+			}
+			return 80
+		},
 	}
 }
 
@@ -116,6 +148,11 @@ func (u *UI) Select(prompt string, options []Option, defaultIdx int) (int, error
 	if defaultIdx < 0 || defaultIdx >= len(options) {
 		defaultIdx = 0
 	}
+	if u.Interactive {
+		if idx, err := u.selectInteractive(prompt, options, defaultIdx); !errors.Is(err, errRawUnavailable) {
+			return idx, err
+		}
+	}
 	fmt.Fprintf(u.Out, "\n%s %s\n", u.paint(banner.Bold+banner.Cream, "›"), u.paint(banner.Bold, prompt))
 	for i, opt := range options {
 		marker := " "
@@ -148,6 +185,11 @@ func (u *UI) Select(prompt string, options []Option, defaultIdx int) (int, error
 func (u *UI) MultiSelect(prompt string, options []Option, defaults []int) ([]int, error) {
 	if len(options) == 0 {
 		return nil, nil
+	}
+	if u.Interactive {
+		if out, err := u.multiSelectInteractive(prompt, options, defaults); !errors.Is(err, errRawUnavailable) {
+			return out, err
+		}
 	}
 	fmt.Fprintf(u.Out, "\n%s %s\n", u.paint(banner.Bold+banner.Cream, "›"), u.paint(banner.Bold, prompt))
 	for i, opt := range options {
@@ -211,6 +253,11 @@ func (u *UI) Confirm(prompt string, def bool) (bool, error) {
 	hint := "y/N"
 	if def {
 		hint = "Y/n"
+	}
+	if u.Interactive {
+		if ok, err := u.confirmInteractive(prompt, def); !errors.Is(err, errRawUnavailable) {
+			return ok, err
+		}
 	}
 	for {
 		fmt.Fprintf(u.Out, "\n%s %s [%s]: ", u.paint(banner.Bold+banner.Cream, "?"), prompt, u.paint(banner.Muted, hint))

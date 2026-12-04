@@ -68,6 +68,25 @@ memo-ai doctor          # verifica la instalación
 memo-ai agents          # lista agentes, modelos y configuración actual
 ```
 
+### El asistente interactivo
+
+Los menús se manejan con las flechas (`↑`/`↓` o `j`/`k`) y `Enter`. En las listas de
+selección múltiple, `Espacio` marca o desmarca una opción y `a` las marca todas. `Ctrl+C` sale
+sin escribir nada. Si stdin no es una terminal, el asistente vuelve a las preguntas numeradas.
+
+1. **Cuentas de proveedores.** Registra primero en OpenCode todas las cuentas que quieras usar
+   (`opencode auth login`, por ejemplo Anthropic y OpenAI). El asistente muestra los proveedores
+   que reporta `opencode models` y puede lanzar `opencode auth login` antes de continuar.
+2. **Agente principal y subagentes.** Elige el agente principal, si quieres subagentes y cuáles.
+3. **Modelos.** Elige un proveedor y luego uno de sus modelos para el orquestador. Para los
+   subagentes puedes heredar el modelo principal, usar uno para todos o elegir uno por subagente
+   (por ejemplo, Claude orquesta y OpenAI explora y escribe).
+
+**Quién escribe código.** Con `memo-writer` activo, el instalador le deniega a
+`memo-orchestrator` el permiso `edit` (`edit`, `write`, `patch`), así que todo cambio de código
+se delega en `memo-writer`. El orquestador conserva la shell para tests, builds y git. Sin
+`memo-writer`, el orquestador escribe el código directamente.
+
 Ejemplos no interactivos:
 
 ```sh

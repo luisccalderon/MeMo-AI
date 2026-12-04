@@ -207,3 +207,134 @@ func permissionEffects(t *testing.T, doc *config.Document, agent string) map[str
 	}
 	return out
 }
+
+func editEffect(t *testing.T, doc *config.Document, agent string) string {
+	t.Helper()
+	value, _ := config.Get(doc.Data, "agents", agent, "permissions")
+	rules, _ := value.([]any)
+	effect := ""
+	count := 0
+	for _, rule := range rules {
+		m, ok := rule.(map[string]any)
+		if !ok || m["action"] != "edit" || m["resource"] != "*" {
+			continue
+		}
+		effect, _ = m["effect"].(string)
+		count++
+	}
+	if count > 1 {
+		t.Fatalf("%s has %d edit rules, want at most one", agent, count)
+	}
+	return effect
+}
+
+func loadDoc(t *testing.T, paths opencode.Paths) *config.Document {
+	t.Helper()
+	doc, err := config.Load(paths.ConfigFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc
+}
+
+func TestOrchestratorEditLockedWhenWriterEnabled(t *testing.T) {
+	paths := testPaths(t)
+	if _, err := Run(paths, options()); err != nil {
+		t.Fatal(err)
+	}
+	if got := editEffect(t, loadDoc(t, paths), "memo-orchestrator"); got != "deny" {
+		t.Fatalf("edit effect = %q, want deny", got)
+	}
+	// Re-running must not duplicate the rule.
+	if _, err := Run(paths, options()); err != nil {
+		t.Fatal(err)
+	}
+	editEffect(t, loadDoc(t, paths), "memo-orchestrator")
+}
+
+func TestOrchestratorEditsWithoutWriter(t *testing.T) {
+	paths := testPaths(t)
+	if _, err := Run(paths, options()); err != nil {
+		t.Fatal(err)
+	}
+	opts := options()
+	opts.Subagents = []string{"memo-explorer", "memo-reviewer"}
+	if _, err := Run(paths, opts); err != nil {
+		t.Fatal(err)
+	}
+	if got := editEffect(t, loadDoc(t, paths), "memo-orchestrator"); got != "" {
+		t.Fatalf("edit effect = %q, want no rule without memo-writer", got)
+	}
+	opts.Subagents = nil
+	if _, err := Run(paths, opts); err != nil {
+		t.Fatal(err)
+	}
+	if got := editEffect(t, loadDoc(t, paths), "memo-orchestrator"); got != "" {
+		t.Fatalf("edit effect = %q, want no rule without subagents", got)
+	}
+}
+
+func TestEditLockOnlyAppliesToOrchestrator(t *testing.T) {
+	paths := testPaths(t)
+	opts := options()
+	opts.PrimaryAgent = "build"
+	if _, err := Run(paths, opts); err != nil {
+		t.Fatal(err)
+	}
+	doc := loadDoc(t, paths)
+	if got := editEffect(t, doc, "build"); got != "" {
+		t.Fatalf("build edit effect = %q, want untouched", got)
+	}
+	if got := editEffect(t, doc, "memo-orchestrator"); got != "deny" {
+		t.Fatalf("orchestrator edit effect = %q, want deny", got)
+	}
+}
+
+func TestPerSubagentModels(t *testing.T) {
+	paths := testPaths(t)
+	opts := options()
+	opts.PrimaryModel = "claude-agent/opus"
+	opts.SubagentModel = "openai/gpt-5"
+	opts.SubagentModels = map[string]string{"memo-reviewer": "claude-agent/sonnet"}
+	if _, err := Run(paths, opts); err != nil {
+		t.Fatal(err)
+	}
+	doc := loadDoc(t, paths)
+	want := map[string]string{
+		"memo-explorer": "openai/gpt-5",
+		"memo-writer":   "openai/gpt-5",
+		"memo-reviewer": "claude-agent/sonnet",
+		"memo-curator":  "openai/gpt-5",
+	}
+	for name, model := range want {
+		if got := config.GetString(doc.Data, "agents", name, "model"); got != model {
+			t.Errorf("%s model = %q, want %q", name, got, model)
+		}
+	}
+	if got := config.GetString(doc.Data, "agents", "memo-orchestrator", "model"); got != "claude-agent/opus" {
+		t.Errorf("orchestrator model = %q", got)
+	}
+	st, err := state.Load(paths.StateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.SubagentModels["memo-reviewer"] != "claude-agent/sonnet" || st.SubagentModel != "openai/gpt-5" {
+		t.Errorf("state = %#v / %q", st.SubagentModels, st.SubagentModel)
+	}
+}
+
+// Previous behavior: a single --subagent-model still applies to every subagent.
+func TestSingleSubagentModelUnchanged(t *testing.T) {
+	paths := testPaths(t)
+	opts := options()
+	opts.SubagentModel = "openai/gpt-5"
+	if _, err := Run(paths, opts); err != nil {
+		t.Fatal(err)
+	}
+	doc := loadDoc(t, paths)
+	for _, name := range MemoSubagents {
+		if got := config.GetString(doc.Data, "agents", name, "model"); got != "openai/gpt-5" {
+			t.Errorf("%s model = %q", name, got)
+		}
+	}
+}
