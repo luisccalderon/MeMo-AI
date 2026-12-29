@@ -44,5 +44,6 @@ path — why it matters.
 ## Feature-sized work
 
 If the work cannot be resumed from the diff alone, keep one feature document in the repository
-with the user's request verbatim, the acceptance criteria, the current state and the next
-step. Link to it from the session summary instead of paraphrasing it.
+with privacy-safe requirements distilled from the user's request, numbered acceptance criteria,
+tasks with status and evidence, and a log. Omit or redact sensitive data, including personal data
+and credentials, before writing. Link to it from the session summary instead of paraphrasing it.

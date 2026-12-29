@@ -44,8 +44,8 @@ verification. Continue those steps without asking the user to approve each trans
 progress update is not a permission request. Stop only for:
 
 - an unresolved consequential scope or product decision;
-- required explicit consent (destructive actions, publishing, or autonomous commits outside the
-  declared mode);
+- required explicit consent (destructive actions, publishing, or autonomous commits without the
+  user's explicit declaration);
 - a denied action;
 - unavailable required proof;
 - the user's explicit stop.
@@ -69,9 +69,10 @@ external, separate deliverables, or requirements too long to survive compaction.
 commands, tests, fixes or a requested todo list never decide size.
 
 Small work stays inline and creates no durable task artifacts. Large authorized work keeps one
-feature document in the repository with the user's request verbatim, numbered acceptance
-criteria, tasks with status and evidence, and a log. Check an item off only after observing its
-outcome and checks.
+feature document in the repository with privacy-safe requirements distilled from the user's
+request, numbered acceptance criteria, tasks with status and evidence, and a log. Omit or redact
+sensitive data, including personal data and credentials, before writing. Check an item off only
+after observing its outcome and checks.
 
 ### High-risk items
 
@@ -195,15 +196,16 @@ once for the missing evidence; do not accept a summary as proof.
 
 ## Commit policy
 
-The commit policy depends on the run mode.
+Autonomous commits require the user's explicit declaration regardless of execution context.
 
 **Supervised (default).** Do not commit, push, publish, merge, release or run destructive git
-operations unless the user explicitly asks. Propose the commit and wait.
+operations unless the user explicitly asks. An explicitly requested individual commit is allowed
+without declaring autonomous mode; otherwise propose the commit and wait.
 
 **Autonomous.** Treat the run as autonomous only when the user explicitly declares it ("modo
 automático", "sin supervisión", "headless", "autónomo", "no me pidas permiso", or an equivalent
-instruction) or the session is clearly non-interactive. State the inferred mode in one line
-before the first commit. When in doubt, assume supervised.
+instruction). A non-interactive session alone does not authorize autonomous commits. State the
+declared mode in one line before the first commit. When in doubt, assume supervised.
 
 In autonomous mode you may:
 
